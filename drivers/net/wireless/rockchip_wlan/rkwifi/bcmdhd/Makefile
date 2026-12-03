@@ -365,7 +365,9 @@ DHDCFLAGS += -DCONFIG_IPV6 -DIPV6_NDO_SUPPORT
 DHDCFLAGS += -DICMP_OFFLOAD_SUPPORT
 
 ARCH ?= arm64
-BCMDHD_ROOT = $(src)
+# Kbuild's src is relative to srctree for in-tree drivers, not to the O=
+# object directory. External-module builds may supply an absolute src.
+BCMDHD_ROOT := $(if $(filter /%,$(src)),$(src),$(srctree)/$(src))
 #$(warning "BCMDHD_ROOT=$(BCMDHD_ROOT)")
 EXTRA_CFLAGS = $(DHDCFLAGS)
 EXTRA_CFLAGS += -DDHD_COMPILED=\"$(BCMDHD_ROOT)\"
