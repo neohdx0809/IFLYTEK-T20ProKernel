@@ -46,8 +46,6 @@ jobs:
     env:
       BOARD: ${{ inputs.board || 'v12' }}
       BUILD_MODULES: ${{ github.event_name != 'workflow_dispatch' || inputs.build_modules }}
-      TOOLCHAIN_DIR: ${{ runner.temp }}/su30pro-toolchains/clang-r416183b
-      CCACHE_DIR: ${{ runner.temp }}/su30pro-ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 2G
@@ -55,6 +53,12 @@ jobs:
       USE_CCACHE: 'true'
 
     steps:
+      # runner.* is unavailable in jobs.<job_id>.env. Resolve paths on the runner.
+      - name: Initialize build paths
+        run: |
+          echo "TOOLCHAIN_DIR=$RUNNER_TEMP/su30pro-toolchains/clang-r416183b" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$RUNNER_TEMP/su30pro-ccache" >> "$GITHUB_ENV"
+
       - name: Check out kernel source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
