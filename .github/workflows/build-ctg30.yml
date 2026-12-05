@@ -59,6 +59,8 @@ jobs:
         run: |
           echo "TOOLCHAIN_DIR=$RUNNER_TEMP/ctg30-toolchains/clang-r416183b" >> "$GITHUB_ENV"
           echo "CCACHE_DIR=$RUNNER_TEMP/ctg30-ccache" >> "$GITHUB_ENV"
+          board=${BOARD#ctg30-}
+          echo "ARTIFACT_BOARD=$board" >> "$GITHUB_ENV"
 
       - name: Check out kernel source
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -119,7 +121,7 @@ jobs:
       - name: Upload kernel artifacts
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
-          name: ctg30-${{ env.BOARD#ctg30- }}-${{ github.run_number }}
+          name: ctg30-${{ env.ARTIFACT_BOARD }}-${{ github.run_number }}
           path: out/ci-artifacts/ctg30/
           if-no-files-found: error
           retention-days: 14
@@ -129,7 +131,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
-          name: ctg30-${{ env.BOARD#ctg30- }}-logs-${{ github.run_number }}
+          name: ctg30-${{ env.ARTIFACT_BOARD }}-logs-${{ github.run_number }}
           path: out/ci-logs/ctg30/
           if-no-files-found: warn
           retention-days: 14
