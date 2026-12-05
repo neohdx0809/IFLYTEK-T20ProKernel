@@ -44,7 +44,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     env:
-      BOARD: ${{ inputs.board || 'v10' }}
+      # Workflow input is v10/v11; the script expects the qualified ctg30-v10/v11.
+      BOARD: ctg30-${{ inputs.board || 'v10' }}
       BUILD_MODULES: ${{ github.event_name != 'workflow_dispatch' || inputs.build_modules }}
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
@@ -118,7 +119,7 @@ jobs:
       - name: Upload kernel artifacts
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
-          name: ctg30-${{ env.BOARD }}-${{ github.run_number }}
+          name: ctg30-${{ env.BOARD#ctg30- }}-${{ github.run_number }}
           path: out/ci-artifacts/ctg30/
           if-no-files-found: error
           retention-days: 14
@@ -128,7 +129,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
-          name: ctg30-${{ env.BOARD }}-logs-${{ github.run_number }}
+          name: ctg30-${{ env.BOARD#ctg30- }}-logs-${{ github.run_number }}
           path: out/ci-logs/ctg30/
           if-no-files-found: warn
           retention-days: 14
