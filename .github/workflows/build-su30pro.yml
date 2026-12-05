@@ -60,7 +60,7 @@ jobs:
           echo "CCACHE_DIR=$RUNNER_TEMP/su30pro-ccache" >> "$GITHUB_ENV"
 
       - name: Check out kernel source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           fetch-depth: 1
           persist-credentials: false
@@ -80,7 +80,7 @@ jobs:
           free -h
 
       - name: Restore pinned Android Clang
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
         with:
           path: ${{ env.TOOLCHAIN_DIR }}
           key: ${{ runner.os }}-${{ runner.arch }}-aosp-clang-r416183b-3f17560d9bd078537f29294c2bcf80b591821a09-v1
@@ -91,7 +91,7 @@ jobs:
           echo "$TOOLCHAIN_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Restore compiler cache
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ runner.os }}-${{ runner.arch }}-su30pro-${{ env.BOARD }}-clang-r416183b-${{ hashFiles('arch/arm64/configs/rockchip_su30pro_defconfig', 'scripts/ci/**') }}-${{ github.sha }}
@@ -116,7 +116,7 @@ jobs:
           } > out/ci-logs/runner.txt 2>&1
 
       - name: Upload kernel artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: su30pro-${{ env.BOARD }}-${{ github.run_number }}
           path: out/ci-artifacts/
@@ -126,7 +126,7 @@ jobs:
 
       - name: Upload logs (including failed builds)
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: su30pro-${{ env.BOARD }}-logs-${{ github.run_number }}
           path: out/ci-logs/

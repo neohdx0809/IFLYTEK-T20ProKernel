@@ -1,0 +1,153 @@
+name: Build CTG30 kernel
+
+on:
+  push:
+    branches: [android_12_kernel_RK3588S]
+    paths-ignore:
+      - '**/*.md'
+      - 'Documentation/**'
+      - 'LICENSES/**'
+  pull_request:
+    branches: [android_12_kernel_RK3588S]
+    paths-ignore:
+      - '**/*.md'
+      - 'Documentation/**'
+      - 'LICENSES/**'
+  workflow_dispatch:
+    inputs:
+      board:
+        description: 'CTG30 hardware revision (must match the physical board)'
+        type: choice
+        options: [v10, v11]
+        default: v10
+        required: true
+      build_modules:
+        description: 'Build and package loadable kernel modules'
+        type: boolean
+        default: true
+
+# The build never needs a personal access token or repository write access.
+permissions:
+  contents: read
+
+concurrency:
+  group: ctg30-${{ github.workflow }}-${{ github.ref }}-${{ inputs.board || 'v10' }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: CTG30 ${{ inputs.board || 'v10' }} / Android 12 / Linux 5.10
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      BOARD: ${{ inputs.board || 'v10' }}
+      BUILD_MODULES: ${{ github.event_name != 'workflow_dispatch' || inputs.build_modules }}
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: 'true'
+      USE_CCACHE: 'true'
+
+    steps:
+      # runner.* is unavailable in jobs.<job_id>.env. Resolve paths on the runner.
+      - name: Initialize build paths
+        run: |
+          echo "TOOLCHAIN_DIR=$RUNNER_TEMP/ctg30-toolchains/clang-r416183b" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$RUNNER_TEMP/ctg30-ccache" >> "$GITHUB_ENV"
+
+      - name: Check out kernel source
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates ccache curl \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
+            device-tree-compiler dwarves file flex git kmod \
+            libelf-dev libncurses-dev libncurses5 libssl-dev libtinfo5 \
+            lz4 python3 python-is-python3 rsync u-boot-tools xz-utils zstd
+          mkdir -p out/ci-logs/ctg30
+          df -h .
+          free -h
+
+      - name: Restore pinned Android Clang
+        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: ${{ env.TOOLCHAIN_DIR }}
+          key: ${{ runner.os }}-${{ runner.arch }}-aosp-clang-r416183b-3f17560d9bd078537f29294c2bcf80b591821a09-v1
+
+      - name: Set up Android Clang 12
+        run: |
+          bash scripts/ci/setup-clang.sh 2>&1 | tee out/ci-logs/ctg30/toolchain.log
+          echo "$TOOLCHAIN_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Restore compiler cache
+        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-${{ runner.arch }}-ctg30-${{ env.BOARD }}-clang-r416183b-${{ hashFiles('arch/arm64/configs/rockchip_defconfig', 'scripts/ci/build-ctg30.sh') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-ctg30-${{ env.BOARD }}-clang-r416183b-${{ hashFiles('arch/arm64/configs/rockchip_defconfig', 'scripts/ci/build-ctg30.sh') }}-
+            ${{ runner.os }}-${{ runner.arch }}-ctg30-${{ env.BOARD }}-clang-r416183b-
+
+      - name: Build kernel, device tree and modules
+        run: bash scripts/ci/build-ctg30.sh
+
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p out/ci-logs/ctg30
+          if [[ -f "out/ctg30-${BOARD#ctg30-}/.config" ]]; then
+            cp "out/ctg30-${BOARD#ctg30-}/.config" out/ci-logs/ctg30/kernel.config
+          fi
+          {
+            df -h .
+            free -h
+            if command -v ccache >/dev/null; then ccache --show-stats; fi
+          } > out/ci-logs/ctg30/runner.txt 2>&1
+
+      - name: Upload kernel artifacts
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: ctg30-${{ env.BOARD }}-${{ github.run_number }}
+          path: out/ci-artifacts/ctg30/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
+
+      - name: Upload logs (including failed builds)
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: ctg30-${{ env.BOARD }}-logs-${{ github.run_number }}
+          path: out/ci-logs/ctg30/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write build summary
+        if: always()
+        env:
+          BUILD_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo '## CTG30 kernel build'
+            echo "- Result: $BUILD_STATUS"
+            echo "- Board: $BOARD"
+            echo '- Defconfig: `rockchip_defconfig`'
+            echo '- Toolchain: AOSP `clang-r416183b` (Clang 12)'
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Build modules: $BUILD_MODULES"
+            echo
+            echo '**Not a verified flashable firmware.** The reference boot images'
+            echo 'have no stock ramdisk and no AVB signature. Match the board revision'
+            echo 'and repack with the original boot image before considering flashing.'
+          } >> "$GITHUB_STEP_SUMMARY"
