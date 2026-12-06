@@ -76,7 +76,16 @@ make "${make_args[@]}" -j"$JOBS" "${targets[@]}"
 
 # Keep the vendor resource/boot layout. The script must run from the object
 # directory because scripts/resource_tool is a generated host executable there.
-# No stock ramdisk, BOOT_IMG or BOOT_ITS is injected into this reference build.
+# BOOT_IMG/BOOT_ITS stay unset; the stock Android ramdisk (repo root "ramdisk",
+# gzip cpio) is injected as ramdisk.img, which scripts/mkimg picks up from
+# $objtree. Without it the kernel finds no /init and cannot boot Android.
+if [[ -s "$source_dir/ramdisk" ]]; then
+    gzip -t "$source_dir/ramdisk" || { echo 'ramdisk is not valid gzip.' >&2; exit 1; }
+    cp "$source_dir/ramdisk" "$build_dir/ramdisk.img"
+else
+    rm -f "$build_dir/ramdisk.img"
+    echo 'WARNING: no ramdisk in repo root; boot.img will NOT be bootable.' >&2
+fi
 (
     cd "$build_dir"
     unset BOOT_IMG BOOT_ITS
@@ -139,7 +148,7 @@ CTG30 Android 12 / Linux 5.10 build artifacts
 IMPORTANT: THIS IS NOT A VERIFIED FLASHABLE FIRMWARE PACKAGE.
 - Match V10/V11 to the actual device-tree compatible string on the device.
 - boot.img and zboot.img use the vendor's reference mkimg format.
-- They contain NO stock Android ramdisk and NO AVB signature.
+- They contain the stock ramdisk from the repo root (if present) but NO AVB signature.
 - No boot partition size, boot-header version, rollback index, vendor module
   compatibility, verified-boot state or real-device boot has been verified.
 - Use Image/Image.lz4 and the matching DTB/resource.img to repack an ORIGINAL
