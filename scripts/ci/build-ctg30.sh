@@ -50,8 +50,14 @@ export KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-ctg30-builder}
 export KBUILD_BUILD_VERSION=${KBUILD_BUILD_VERSION:-1}
 export KBUILD_BUILD_TIMESTAMP=${KBUILD_BUILD_TIMESTAMP:-$(git show -s --format=%cD HEAD 2>/dev/null || date -u)}
 
+# The stock kernel reports "5.10.66-abeng..20250712.160810" although its
+# CONFIG_LOCALVERSION is empty; the suffix comes from the LOCALVERSION env var.
+# Stock vendor modules carry that exact vermagic, so the release string must match
+# or every module refuses to load ("version magic ... should be ...").
+STOCK_LOCALVERSION=${STOCK_LOCALVERSION--abeng..20250712.160810}
 make_args=(-C "$source_dir" "O=$build_dir" ARCH=arm64 LLVM=1 LLVM_IAS=1
-           CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi-)
+           CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi-
+           "LOCALVERSION=$STOCK_LOCALVERSION")
 if [[ ${USE_CCACHE:-false} == true ]]; then
     command -v ccache >/dev/null || { echo 'USE_CCACHE=true but ccache is missing.' >&2; exit 1; }
     export CCACHE_BASEDIR=${CCACHE_BASEDIR:-$source_dir}
@@ -66,6 +72,16 @@ clang --version
 ld.lld --version
 make "${make_args[@]}" "$defconfig"
 make "${make_args[@]}" olddefconfig
+# Options enabled in the stock kernel's /proc/config.gz but not by rockchip_defconfig.
+# GKI_HIDDEN_GPU_CONFIGS selects MMU_NOTIFIER/HMM_MIRROR/TRACE_GPU_MEM, which change
+# struct layouts (and symbol CRCs) that the stock GPU module depends on.
+"$source_dir/scripts/config" --file "$build_dir/.config" \
+    -e GKI_HIDDEN_GPU_CONFIGS -e KSM -e ZRAM_WRITEBACK -e RK805_PWRKEY_NO_PANIC \
+    -m IKHEADERS
+make "${make_args[@]}" olddefconfig
+for opt in GKI_HIDDEN_GPU_CONFIGS MMU_NOTIFIER HMM_MIRROR; do
+    grep -q "^CONFIG_$opt=y" "$build_dir/.config" || { echo "CONFIG_$opt is not enabled." >&2; exit 1; }
+done
 cp "$build_dir/.config" "$log_dir/kernel.config"
 
 # The BSP's %.img rule does NOT build modules for out-of-tree O= builds.
@@ -73,6 +89,12 @@ cp "$build_dir/.config" "$log_dir/kernel.config"
 targets=(Image Image.lz4 "rockchip/$dtb")
 if [[ "$BUILD_MODULES" == true ]]; then targets+=(modules); fi
 make "${make_args[@]}" -j"$JOBS" "${targets[@]}"
+kernel_release_built=$(cat "$build_dir/include/config/kernel.release")
+echo "Kernel release: $kernel_release_built"
+if [[ -n "$STOCK_LOCALVERSION" && "$kernel_release_built" != *"$STOCK_LOCALVERSION" ]]; then
+    echo "Kernel release does not end with $STOCK_LOCALVERSION" >&2
+    exit 1
+fi
 
 # Keep the vendor resource/boot layout. The script must run from the object
 # directory because scripts/resource_tool is a generated host executable there.
